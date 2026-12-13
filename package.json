@@ -1,6 +1,6 @@
 {
   "name": "llgames-browser",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "LLGames Browser",
   "main": "main.js",
   "scripts": {
@@ -24,9 +24,21 @@
     },
     "nsis": {
       "installerIcon": "icon.ico",
-      "uninstallerIcon": "icon.ico"
+      "uninstallerIcon": "icon.ico",
+      "artifactName": "LLGames-Browser-Setup-${version}.${ext}"
     },
-    "copyright": "Copyright © 2026 LLGames"
+    "copyright": "Copyright © 2026 LLGames",
+    "publish": {
+      "provider": "github",
+      "owner": "itsnyxelyt-bit",
+      "repo": "LLGames-Browser"
+    },
+    "portable": {
+      "artifactName": "LLGames-Browser-Portable-${version}.${ext}"
+    }
   },
-  "author": "LLGames, Inc."
+  "author": "LLGames, Inc.",
+  "dependencies": {
+    "electron-updater": "^6.8.12"
+  }
 }

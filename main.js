@@ -16,6 +16,8 @@ const SLEEP_AFTER = 10 * 60 * 1000;
 let win;
 let findOpen = false;
 const closed = [];
+// No 'persist:' prefix = cookies and cache live in memory only
+const PRIVATE = 'incognito';
 let tabs = [];
 let activeId = null;
 let nextId = 1;
@@ -47,10 +49,11 @@ function sendState() {
   win.webContents.send('state', {
     activeId,
     tabs: tabs.map((t) => {
-      if (!t.view) return { id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon };
+      if (!t.view) return { private: t.private, id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon };
       const wc = t.view.webContents;
       return {
         id: t.id,
+        private: t.private,
         title: t.title || wc.getTitle() || 'New Tab',
         url: wc.getURL(),
         favicon: t.favicon || '',
@@ -61,7 +64,8 @@ function sendState() {
       };
     }),
   });
-  store.data.session = { urls: tabs.map(urlOf), active: tabs.findIndex((t) => t.id === activeId) };
+  const normal = tabs.filter((t) => !t.private);
+  store.data.session = { urls: normal.map(urlOf), active: normal.findIndex((t) => t.id === activeId) };
   store.save();
 }
 
@@ -80,8 +84,8 @@ function layout() {
 // A sleeping tab has no view; it is rebuilt when opened
 const urlOf = (t) => (t.view ? t.view.webContents.getURL() || t.url : t.url);
 
-function createTab(url = HOME, { asleep = false } = {}) {
-  const tab = { id: nextId++, view: null, url: normalize(url), title: '', favicon: '', used: Date.now() };
+function createTab(url = HOME, { asleep = false, private: priv = false } = {}) {
+  const tab = { private: priv, id: nextId++, view: null, url: normalize(url), title: '', favicon: '', used: Date.now() };
   tabs.push(tab);
   if (asleep) return tab;
   wake(tab);
@@ -91,21 +95,21 @@ function createTab(url = HOME, { asleep = false } = {}) {
 
 function wake(tab) {
   const view = new WebContentsView({
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'newtab-preload.js') },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'newtab-preload.js'), ...(tab.private ? { partition: PRIVATE } : {}) },
   });
   tab.view = view;
   win.contentView.addChildView(view);
 
   const wc = view.webContents;
   wc.setWindowOpenHandler(({ url }) => {
-    createTab(url);
+    createTab(url, { private: tab.private });
     return { action: 'deny' };
   });
   wc.on('context-menu', (_e, params) => showContextMenu(wc, params));
   wc.on('before-input-event', handleShortcut);
-  wc.on('did-navigate', (_e, u) => { tab.url = u; store.visit(u); });
-  wc.on('page-title-updated', (_e, title) => { tab.title = title; store.visit(wc.getURL(), title); sendState(); });
-  wc.on('page-favicon-updated', (_e, favicons) => { tab.favicon = favicons[0] || ''; sendState(); });
+  wc.on('did-navigate', (_e, u) => { tab.url = u; if (!tab.private) store.visit(u); });
+  wc.on('page-title-updated', (_e, title) => { tab.title = title; if (!tab.private) store.visit(wc.getURL(), title); sendState(); });
+  wc.on('page-favicon-updated', (_e, favicons) => { tab.favicon = tab.private ? '' : favicons[0] || ''; sendState(); });
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'did-fail-load']) {
     wc.on(ev, sendState);
   }
@@ -149,8 +153,9 @@ function closeTab(id) {
   const i = tabs.findIndex((t) => t.id === id);
   if (i === -1) return;
   const [tab] = tabs.splice(i, 1);
-  closed.push(urlOf(tab));
+  if (!tab.private) closed.push(urlOf(tab));
   dropView(tab);
+  if (tab.private && !tabs.some((t) => t.private)) wipePrivate();
   if (tabs.length === 0) return createTab(HOME);
   if (activeId === id) switchTab(tabs[Math.min(i, tabs.length - 1)].id);
   else sendState();
@@ -162,6 +167,14 @@ function cycleTab(dir) {
 }
 
 const active = () => getTab(activeId)?.view?.webContents;
+
+function wipePrivate() {
+  const s = session.fromPartition(PRIVATE);
+  s.clearStorageData();
+  s.clearCache();
+  s.clearAuthCache();
+}
+const newPrivateTab = () => createTab(HOME, { private: true });
 
 function reopenTab() { if (closed.length) createTab(closed.pop()); }
 
@@ -206,6 +219,8 @@ function showMainMenu() {
   const list = (a) => (a.length ? a.slice(0, 20).map(link) : [{ label: '(empty)', enabled: false }]);
   const colors = { Dark: '#2a2c36', Red: '#3a1518', Blue: '#16263f', Green: '#14301f', Purple: '#2a1a3f' };
   Menu.buildFromTemplate([
+    { label: 'New incognito tab    Ctrl+Shift+N', click: newPrivateTab },
+    { type: 'separator' },
     { label: 'Bookmarks', submenu: list(store.data.bookmarks) },
     { label: 'History', submenu: [...list(store.data.history), { type: 'separator' }, { label: 'Clear history', click: () => { store.data.history = []; store.save(); } }] },
     { label: 'LLGames', submenu: [link({ title: 'LLGames', url: 'https://llgames.ir' }), link({ title: 'LLG Meet', url: 'https://meet.llgames.ir' })] },
@@ -278,6 +293,7 @@ function handleShortcut(event, input) {
 
   if (ctrl && !input.alt) {
     if (k === 't') input.shift ? reopenTab() : createTab(HOME);
+    else if (k === 'n' && input.shift) newPrivateTab();
     else if (k === 'd') toggleBookmark();
     else if (k === 'f') openFind();
     else if (k === 'w' && !input.shift) closeTab(activeId);
@@ -329,12 +345,14 @@ function downloadUrl(wc, url) {
 }
 
 function showContextMenu(wc, p) {
+  const priv = !!tabs.find((t) => t.view?.webContents === wc)?.private;
+  const open = (url) => createTab(url, { private: priv });
   const items = [];
   const sep = () => { if (items.length && items[items.length - 1].type !== 'separator') items.push({ type: 'separator' }); };
 
   if (p.linkURL) {
     items.push(
-      { label: 'Open link in new tab', click: () => createTab(p.linkURL) },
+      { label: 'Open link in new tab', click: () => open(p.linkURL) },
       { label: 'Copy link address', click: () => clipboard.writeText(p.linkURL) },
       { label: 'Download linked file', click: () => downloadUrl(wc, p.linkURL) },
     );
@@ -343,7 +361,7 @@ function showContextMenu(wc, p) {
   if (p.mediaType === 'image' && p.srcURL) {
     items.push(
       { label: 'Download image', click: () => downloadUrl(wc, p.srcURL) },
-      { label: 'Open image in new tab', click: () => createTab(p.srcURL) },
+      { label: 'Open image in new tab', click: () => open(p.srcURL) },
       { label: 'Copy image', click: () => wc.copyImageAt(p.x, p.y) },
       { label: 'Copy image address', click: () => clipboard.writeText(p.srcURL) },
     );
@@ -368,7 +386,7 @@ function showContextMenu(wc, p) {
     const q = p.selectionText.trim();
     items.push(
       { role: 'copy' },
-      { label: `Search Google for "${q.length > 30 ? q.slice(0, 30) + '…' : q}"`, click: () => createTab('https://www.google.com/search?q=' + encodeURIComponent(q)) },
+      { label: `Search Google for "${q.length > 30 ? q.slice(0, 30) + '…' : q}"`, click: () => open('https://www.google.com/search?q=' + encodeURIComponent(q)) },
     );
     sep();
   }
@@ -422,10 +440,14 @@ app.whenReady().then(() => {
     .replace(/\s+nyxel-browser\/\S+/i, '')
     + ' LLGamesBrowser/' + app.getVersion();
   ses.setUserAgent(ua);
-  setupDownloads({ getWindow: () => win, broadcast, isDownloadsPage: fromDownloads });
+  const incognito = session.fromPartition(PRIVATE);
+  incognito.setUserAgent(ua);
+  setupDownloads({ getWindow: () => win, broadcast, isDownloadsPage: fromDownloads, privateSession: incognito });
   store.load();
-  store.blockAds();
+  store.blockAds(ses);
+  store.blockAds(incognito);
   createWindow();
   setInterval(sleepIdleTabs, 60 * 1000);
+  require('./updater')(() => win);
 });
 app.on('window-all-closed', () => app.quit());
