@@ -11,6 +11,7 @@ const DOWNLOADS_URL = pathToFileURL(DOWNLOADS_FILE).href;
 const setupDownloads = require('./downloads');
 
 const store = require('./features');
+const updates = require('./updater');
 
 const SLEEP_AFTER = 10 * 60 * 1000;
 let win;
@@ -229,6 +230,9 @@ function showMainMenu() {
     { label: 'Find in page    Ctrl+F', click: openFind },
     { label: 'Reopen closed tab    Ctrl+Shift+T', enabled: closed.length > 0, click: reopenTab },
     { label: 'Downloads    Ctrl+J', click: openDownloadsTab },
+    { type: 'separator' },
+    { label: 'Check for updates', click: updates.checkNow },
+    { label: `Version ${app.getVersion()}  (Chromium ${process.versions.chrome})`, enabled: false },
   ]).popup({ window: win });
 }
 
@@ -448,6 +452,6 @@ app.whenReady().then(() => {
   store.blockAds(incognito);
   createWindow();
   setInterval(sleepIdleTabs, 60 * 1000);
-  require('./updater')(() => win);
+  updates.setupUpdates(() => win);
 });
 app.on('window-all-closed', () => app.quit());
