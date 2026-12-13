@@ -8,7 +8,7 @@
     "build": "electron-builder --win"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
+    "electron": "^45.4.1",
     "electron-builder": "^25.0.0"
   },
   "build": {
