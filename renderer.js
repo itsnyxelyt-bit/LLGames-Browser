@@ -2,11 +2,14 @@ const $ = (id) => document.getElementById(id);
 const tabsEl = $('tabs'), address = $('address');
 let state = { tabs: [], activeId: null };
 
+let seen = new Set();
+
 function render() {
   tabsEl.innerHTML = '';
   for (const t of state.tabs) {
     const el = document.createElement('div');
     el.className = 'tab' + (t.id === state.activeId ? ' active' : '');
+    if (!seen.has(t.id)) el.classList.add('enter');
     el.onclick = () => browserAPI.switchTab(t.id);
     el.onauxclick = (e) => { if (e.button === 1) browserAPI.closeTab(t.id); };
 
@@ -23,6 +26,7 @@ function render() {
     el.append(title, close);
     tabsEl.append(el);
   }
+  seen = new Set(state.tabs.map((t) => t.id));
   const a = state.tabs.find((t) => t.id === state.activeId);
   if (a) {
     $('back').disabled = !a.canGoBack;
