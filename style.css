@@ -39,3 +39,8 @@ button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke
 .tab.enter { animation: tab-in .18s ease-out; }
 @keyframes tab-in { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+#star.on svg { fill: #ffcc4d; stroke: #ffcc4d; }
+#findbar { height: 40px; padding: 4px 8px; background: #22232b; text-align: right; }
+#findbar input { width: 300px; height: 32px; padding: 0 12px; border: 1px solid #444; border-radius: 8px; background: #14151a; color: #e6e6ea; outline: none; }
+#findbar[hidden] { display: none; }

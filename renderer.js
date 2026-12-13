@@ -31,6 +31,7 @@ function render() {
   if (a) {
     $('back').disabled = !a.canGoBack;
     $('forward').disabled = !a.canGoForward;
+    $('star').classList.toggle('on', !!a.bookmarked);
     $('reload').classList.toggle('loading', !!a.loading);
     if (document.activeElement !== address) {
       const u = a.url.split(/[?#]/)[0];
@@ -52,6 +53,31 @@ address.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { address.blur(); render(); }
 });
 address.addEventListener('focus', () => address.select());
+
+$('star').onclick = () => browserAPI.bookmark();
+$('menu').onclick = () => browserAPI.menu();
+
+// Inline address completion from history and bookmarks
+address.addEventListener('input', async (e) => {
+  if (e.inputType !== 'insertText') return;
+  const typed = address.value;
+  const full = await browserAPI.suggest(typed);
+  if (!full || address.value !== typed) return;
+  address.value = typed + full.slice(typed.length);
+  address.setSelectionRange(typed.length, full.length);
+});
+
+const findbar = $('findbar'), findInput = $('findInput');
+browserAPI.onFind((open) => {
+  findbar.hidden = !open;
+  if (open) { findInput.focus(); findInput.select(); }
+});
+findInput.addEventListener('input', () => browserAPI.find(findInput.value, true, false));
+findInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') browserAPI.find(findInput.value, !e.shiftKey, true);
+  if (e.key === 'Escape') browserAPI.findClose();
+});
+browserAPI.onTheme((c) => { $('toolbar').style.background = c; });
 
 $('downloads').onclick = () => browserAPI.openDownloads();
 browserAPI.onDownloadSummary(({ active, percent }) => {

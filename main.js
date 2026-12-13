@@ -10,7 +10,12 @@ const DOWNLOADS_FILE = path.join(__dirname, 'downloads.html');
 const DOWNLOADS_URL = pathToFileURL(DOWNLOADS_FILE).href;
 const setupDownloads = require('./downloads');
 
+const store = require('./features');
+
+const SLEEP_AFTER = 10 * 60 * 1000;
 let win;
+let findOpen = false;
+const closed = [];
 let tabs = [];
 let activeId = null;
 let nextId = 1;
@@ -42,6 +47,7 @@ function sendState() {
   win.webContents.send('state', {
     activeId,
     tabs: tabs.map((t) => {
+      if (!t.view) return { id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon };
       const wc = t.view.webContents;
       return {
         id: t.id,
@@ -51,27 +57,43 @@ function sendState() {
         loading: wc.isLoading(),
         canGoBack: canBack(wc),
         canGoForward: canForward(wc),
+        bookmarked: store.data.bookmarks.some((b) => b.url === wc.getURL()),
       };
     }),
   });
+  store.data.session = { urls: tabs.map(urlOf), active: tabs.findIndex((t) => t.id === activeId) };
+  store.save();
 }
 
 function layout() {
   if (!win || win.isDestroyed()) return;
   const [w, h] = win.getContentSize();
+  const top = TOOLBAR_H + (findOpen ? 40 : 0);
   for (const t of tabs) {
+    if (!t.view) continue;
     const active = t.id === activeId;
     t.view.setVisible(active);
-    if (active) t.view.setBounds({ x: 0, y: TOOLBAR_H, width: w, height: Math.max(0, h - TOOLBAR_H) });
+    if (active) t.view.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
   }
 }
 
-function createTab(url = HOME) {
+// A sleeping tab has no view; it is rebuilt when opened
+const urlOf = (t) => (t.view ? t.view.webContents.getURL() || t.url : t.url);
+
+function createTab(url = HOME, { asleep = false } = {}) {
+  const tab = { id: nextId++, view: null, url: normalize(url), title: '', favicon: '', used: Date.now() };
+  tabs.push(tab);
+  if (asleep) return tab;
+  wake(tab);
+  switchTab(tab.id);
+  return tab;
+}
+
+function wake(tab) {
   const view = new WebContentsView({
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'newtab-preload.js') },
   });
-  const tab = { id: nextId++, view, title: '', favicon: '' };
-  tabs.push(tab);
+  tab.view = view;
   win.contentView.addChildView(view);
 
   const wc = view.webContents;
@@ -81,20 +103,43 @@ function createTab(url = HOME) {
   });
   wc.on('context-menu', (_e, params) => showContextMenu(wc, params));
   wc.on('before-input-event', handleShortcut);
-  wc.on('page-title-updated', (_e, title) => { tab.title = title; sendState(); });
+  wc.on('did-navigate', (_e, u) => { tab.url = u; store.visit(u); });
+  wc.on('page-title-updated', (_e, title) => { tab.title = title; store.visit(wc.getURL(), title); sendState(); });
   wc.on('page-favicon-updated', (_e, favicons) => { tab.favicon = favicons[0] || ''; sendState(); });
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'did-fail-load']) {
     wc.on(ev, sendState);
   }
 
-  wc.loadURL(normalize(url));
-  switchTab(tab.id);
-  return tab;
+  wc.loadURL(tab.url);
+}
+
+function dropView(tab) {
+  if (!tab.view) return;
+  tab.url = urlOf(tab);
+  win.contentView.removeChildView(tab.view);
+  tab.view.webContents.close();
+  tab.view = null;
+}
+
+function sleepIdleTabs() {
+  let changed = false;
+  for (const t of tabs) {
+    if (t.id === activeId || !t.view || Date.now() - t.used < SLEEP_AFTER) continue;
+    if (t.view.webContents.isCurrentlyAudible()) continue;
+    dropView(t);
+    changed = true;
+  }
+  if (changed) sendState();
 }
 
 function switchTab(id) {
-  if (!getTab(id)) return;
+  const tab = getTab(id);
+  if (!tab) return;
+  const prev = getTab(activeId);
+  if (prev) prev.used = Date.now();
+  if (prev !== tab) closeFind();
   activeId = id;
+  if (!tab.view) wake(tab);
   layout();
   getTab(id).view.webContents.focus();
   sendState();
@@ -104,8 +149,8 @@ function closeTab(id) {
   const i = tabs.findIndex((t) => t.id === id);
   if (i === -1) return;
   const [tab] = tabs.splice(i, 1);
-  win.contentView.removeChildView(tab.view);
-  tab.view.webContents.close();
+  closed.push(urlOf(tab));
+  dropView(tab);
   if (tabs.length === 0) return createTab(HOME);
   if (activeId === id) switchTab(tabs[Math.min(i, tabs.length - 1)].id);
   else sendState();
@@ -116,7 +161,70 @@ function cycleTab(dir) {
   switchTab(tabs[(i + dir + tabs.length) % tabs.length].id);
 }
 
-const active = () => getTab(activeId)?.view.webContents;
+const active = () => getTab(activeId)?.view?.webContents;
+
+function reopenTab() { if (closed.length) createTab(closed.pop()); }
+
+function restoreSession() {
+  const s = store.data.session;
+  if (!s?.urls?.length) return createTab(HOME);
+  const list = s.urls.map((u) => createTab(u, { asleep: true }));
+  switchTab((list[s.active] || list[0]).id);
+}
+
+function toggleBookmark() {
+  const wc = active();
+  if (!wc || !/^https?:/i.test(wc.getURL())) return;
+  const url = wc.getURL(), list = store.data.bookmarks;
+  const i = list.findIndex((b) => b.url === url);
+  if (i >= 0) list.splice(i, 1); else list.push({ url, title: wc.getTitle() || url });
+  sendState();
+}
+
+function closeFind() {
+  if (!findOpen) return;
+  findOpen = false;
+  active()?.stopFindInPage('clearSelection');
+  win.webContents.send('find', false);
+  layout();
+}
+function openFind() {
+  findOpen = true;
+  layout();
+  win.webContents.focus();
+  win.webContents.send('find', true);
+}
+
+function setTheme(color) {
+  store.data.theme = color;
+  store.save();
+  win.webContents.send('theme', color);
+}
+
+function showMainMenu() {
+  const link = (x) => ({ label: (x.title || x.url).slice(0, 50), click: () => createTab(x.url) });
+  const list = (a) => (a.length ? a.slice(0, 20).map(link) : [{ label: '(empty)', enabled: false }]);
+  const colors = { Dark: '#2a2c36', Red: '#3a1518', Blue: '#16263f', Green: '#14301f', Purple: '#2a1a3f' };
+  Menu.buildFromTemplate([
+    { label: 'Bookmarks', submenu: list(store.data.bookmarks) },
+    { label: 'History', submenu: [...list(store.data.history), { type: 'separator' }, { label: 'Clear history', click: () => { store.data.history = []; store.save(); } }] },
+    { label: 'LLGames', submenu: [link({ title: 'LLGames', url: 'https://llgames.ir' }), link({ title: 'LLG Meet', url: 'https://meet.llgames.ir' })] },
+    { label: 'Theme color', submenu: Object.entries(colors).map(([label, c]) => ({ label, type: 'radio', checked: store.data.theme === c, click: () => setTheme(c) })) },
+    { type: 'separator' },
+    { label: 'Find in page    Ctrl+F', click: openFind },
+    { label: 'Reopen closed tab    Ctrl+Shift+T', enabled: closed.length > 0, click: reopenTab },
+    { label: 'Downloads    Ctrl+J', click: openDownloadsTab },
+  ]).popup({ window: win });
+}
+
+ipcMain.on('bookmark', toggleBookmark);
+ipcMain.on('menu', showMainMenu);
+ipcMain.on('find-text', (_e, text, forward, next) => {
+  if (!text) return active()?.stopFindInPage('clearSelection');
+  active()?.findInPage(text, { forward, findNext: !next });
+});
+ipcMain.on('find-close', () => { closeFind(); active()?.focus(); });
+ipcMain.handle('suggest', (_e, text) => store.suggest(text));
 
 function createWindow() {
   win = new BrowserWindow({
@@ -139,7 +247,8 @@ function createWindow() {
   win.on('resize', layout);
   win.on('maximize', layout);
   win.on('unmaximize', layout);
-  win.webContents.on('did-finish-load', () => { if (tabs.length === 0) createTab(HOME); else sendState(); });
+  win.webContents.on('did-finish-load', () => { win.webContents.send('theme', store.data.theme); if (tabs.length === 0) restoreSession(); else sendState(); });
+  win.on('close', () => store.flush());
 
   Menu.setApplicationMenu(null);
   win.webContents.on('before-input-event', handleShortcut);
@@ -168,7 +277,9 @@ function handleShortcut(event, input) {
   let handled = true;
 
   if (ctrl && !input.alt) {
-    if (k === 't' && !input.shift) createTab(HOME);
+    if (k === 't') input.shift ? reopenTab() : createTab(HOME);
+    else if (k === 'd') toggleBookmark();
+    else if (k === 'f') openFind();
     else if (k === 'w' && !input.shift) closeTab(activeId);
     else if (k === 'l') { win.webContents.focus(); win.webContents.send('focus-address'); }
     else if (k === 'r') active()?.reload();
@@ -200,13 +311,14 @@ const fromDownloads = (e) => isPage(e.sender.getURL(), DOWNLOADS_FILE);
 
 function broadcast(channel, payload) {
   for (const t of tabs) {
+    if (!t.view) continue;
     const wc = t.view.webContents;
     if (!wc.isDestroyed() && isPage(wc.getURL(), DOWNLOADS_FILE)) wc.send(channel, payload);
   }
 }
 
 function openDownloadsTab() {
-  const t = tabs.find((t) => isPage(t.view.webContents.getURL(), DOWNLOADS_FILE));
+  const t = tabs.find((t) => isPage(urlOf(t), DOWNLOADS_FILE));
   if (t) switchTab(t.id); else createTab(DOWNLOADS_URL);
 }
 ipcMain.on('open-downloads', openDownloadsTab);
@@ -311,6 +423,9 @@ app.whenReady().then(() => {
     + ' LLGamesBrowser/' + app.getVersion();
   ses.setUserAgent(ua);
   setupDownloads({ getWindow: () => win, broadcast, isDownloadsPage: fromDownloads });
+  store.load();
+  store.blockAds();
   createWindow();
+  setInterval(sleepIdleTabs, 60 * 1000);
 });
 app.on('window-all-closed', () => app.quit());

@@ -11,6 +11,13 @@ contextBridge.exposeInMainWorld('browserAPI', {
   home: () => ipcRenderer.send('home'),
   openDownloads: () => ipcRenderer.send('open-downloads'),
   onDownloadSummary: (cb) => ipcRenderer.on('dl-summary', (_e, s) => cb(s)),
+  bookmark: () => ipcRenderer.send('bookmark'),
+  menu: () => ipcRenderer.send('menu'),
+  suggest: (t) => ipcRenderer.invoke('suggest', t),
+  find: (t, forward, next) => ipcRenderer.send('find-text', t, forward, next),
+  findClose: () => ipcRenderer.send('find-close'),
+  onFind: (cb) => ipcRenderer.on('find', (_e, open) => cb(open)),
+  onTheme: (cb) => ipcRenderer.on('theme', (_e, c) => cb(c)),
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
   onFocusAddress: (cb) => ipcRenderer.on('focus-address', () => cb()),
 });
