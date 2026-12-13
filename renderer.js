@@ -18,7 +18,7 @@ function render() {
     const title = document.createElement('span');
     title.className = 'title'; title.textContent = t.title;
     const close = document.createElement('button');
-    close.className = 'close'; close.textContent = '×';
+    close.className = 'close'; close.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
     close.onclick = (e) => { e.stopPropagation(); browserAPI.closeTab(t.id); };
     el.append(title, close);
     tabsEl.append(el);
@@ -27,7 +27,7 @@ function render() {
   if (a) {
     $('back').disabled = !a.canGoBack;
     $('forward').disabled = !a.canGoForward;
-    $('reload').textContent = a.loading ? '✕' : '⟳';
+    $('reload').classList.toggle('loading', !!a.loading);
     if (document.activeElement !== address) {
       const u = a.url.split(/[?#]/)[0];
       address.value = (a.url === 'about:blank' || /newtab\.html$/i.test(u)) ? '' : /downloads\.html$/i.test(u) ? 'llgames://downloads' : a.url;

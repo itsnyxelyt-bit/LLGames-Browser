@@ -25,3 +25,9 @@ body { font: 13px system-ui, sans-serif; background: #14151a; color: #e6e6ea; us
 /* Title bar: tabs share the row with the window buttons (like Firefox) */
 #tabbar { -webkit-app-region: drag; padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 8px); }
 .tab, #newtab, .tab .close { -webkit-app-region: no-drag; }
+
+/* Firefox-style line icons */
+button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.tab .close svg { width: 12px; height: 12px; }
+#reload .i-stop, #reload.loading .i-reload { display: none; }
+#reload.loading .i-stop { display: inline; }

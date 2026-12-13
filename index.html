@@ -6,14 +6,14 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="tabbar"><div id="tabs"></div><button id="newtab" title="New tab (Ctrl+T)">+</button></div>
+  <div id="tabbar"><div id="tabs"></div><button id="newtab" title="New tab (Ctrl+T)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
   <div id="toolbar">
-    <button id="back" title="Back">←</button>
-    <button id="forward" title="Forward">→</button>
-    <button id="reload" title="Reload">⟳</button>
-    <button id="home" title="Home">⌂</button>
+    <button id="back" title="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
+    <button id="forward" title="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M13 5l7 7-7 7"/></svg></button>
+    <button id="reload" title="Reload"><svg class="i-reload" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M19 3v5h-5"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button id="home" title="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg></button>
     <input id="address" type="text" spellcheck="false" placeholder="Search or enter address">
-    <button id="downloads" title="Downloads (Ctrl+J)">⬇<span id="dlPct"></span></button>
+    <button id="downloads" title="Downloads (Ctrl+J)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span id="dlPct"></span></button>
   </div>
   <script src="renderer.js"></script>
 </body>
