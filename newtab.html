@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>New Tab</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: file:; media-src file: 'self'; style-src 'self' 'unsafe-inline'; connect-src https://api.open-meteo.com">
+  <link rel="stylesheet" href="newtab.css">
+</head>
+<body>
+  <video id="bgVideo" muted loop autoplay playsinline hidden></video>
+  <div id="weather" class="card"></div>
+
+  <main>
+    <h1 class="brand">LLGames</h1>
+
+    <form id="searchForm"><input id="q" placeholder="Search with Google or enter address" autofocus autocomplete="off" spellcheck="false"></form>
+
+    <section id="tiles"></section>
+
+    <section id="widgets">
+      <h2>Widgets</h2>
+      <div class="grid">
+        <div class="card" id="wpCard">
+          <div id="wpPreview"></div>
+          <div class="wpBtns">
+            <button id="setWp" class="pill">🖼 Set wallpaper</button>
+            <button id="resetWp" class="pill ghost">Reset</button>
+          </div>
+        </div>
+
+        <div class="card" id="clocks"></div>
+
+        <div class="card" id="timer">
+          <div id="ring"><button id="playBtn">▶</button></div>
+          <div id="timeRow"><button id="minus">−</button><span id="time">25:00</span><button id="plus">+</button></div>
+          <div id="modes"><button id="modeFocus" class="on">Focus</button><button id="modeBreak">Break</button></div>
+        </div>
+
+        <div class="card" id="todo">
+          <div class="cardTitle">Checklist</div>
+          <form id="todoForm"><input id="todoInput" dir="auto" placeholder="+ Add an item" autocomplete="off"></form>
+          <ul id="todoList"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <button id="customizeBtn" class="pill">Customize ✎</button>
+
+  <div id="panel" hidden>
+    <div class="cardTitle">Customize</div>
+    <button id="panelWp" class="pill">🖼 Change wallpaper</button>
+    <button id="panelReset" class="pill ghost">Reset wallpaper</button>
+    <label>Wallpaper darkness <input type="range" id="dim" min="0" max="0.9" step="0.05"></label>
+    <label class="row"><input type="checkbox" id="showWidgets"> Show widgets</label>
+    <label class="row"><input type="checkbox" id="editTiles"> Edit shortcuts</label>
+  </div>
+
+  <dialog id="addDlg">
+    <div class="cardTitle">Add shortcut</div>
+    <input id="addName" placeholder="Name" autocomplete="off">
+    <input id="addUrl" placeholder="Address (e.g. example.com)" autocomplete="off" spellcheck="false">
+    <div class="dlgBtns"><button id="addCancel" class="pill ghost">Cancel</button><button id="addOk" class="pill">Add</button></div>
+  </dialog>
+
+  <script src="newtab.js"></script>
+</body>
+</html>

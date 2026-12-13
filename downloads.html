@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Downloads</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src file: data:; style-src 'self' 'unsafe-inline'">
+  <link rel="stylesheet" href="downloads.css">
+</head>
+<body>
+  <main>
+    <header><h1>Downloads</h1><button id="clear" class="btn ghost">Clear finished</button></header>
+    <div id="settings">
+      <span>Save to: <b id="folder"></b></span>
+      <button id="chooseFolder" class="btn">Change</button>
+      <label><input type="checkbox" id="ask"> Ask where to save each file</label>
+    </div>
+    <div id="list"></div>
+    <div id="empty">No downloads yet.</div>
+  </main>
+  <script src="downloads-page.js"></script>
+</body>
+</html>

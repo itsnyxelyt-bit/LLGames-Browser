@@ -1,0 +1,80 @@
+* { box-sizing: border-box; margin: 0; }
+:root { --accent: #b9a2ff; --accent-text: #1b1330; --card: rgba(30,30,36,.62); --dim: .35; }
+html, body { min-height: 100%; }
+body {
+  font: 14px system-ui, 'Segoe UI', sans-serif; color: #f1f1f4;
+  background: #141414 url('default-wallpaper.jpg') center / cover no-repeat fixed;
+  background-size: cover; background-position: center; background-attachment: fixed;
+}
+body::before { content: ''; position: fixed; inset: 0; background: #000; opacity: var(--dim); pointer-events: none; }
+#bgVideo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+#bgVideo[hidden] { display: none; }
+#wpPreview video { width: 100%; height: 100%; object-fit: cover; }
+main, #weather, #customizeBtn, #panel { position: relative; z-index: 1; }
+main { max-width: 1100px; margin: 0 auto; padding: 40px 24px 100px; }
+
+.brand { font-size: 34px; font-weight: 700; letter-spacing: .5px; margin-bottom: 40px; }
+#searchForm { max-width: 760px; margin: 0 auto 44px; }
+#q { width: 100%; height: 54px; padding: 0 24px; border-radius: 27px; border: 1px solid transparent; background: var(--card); backdrop-filter: blur(14px); color: #fff; font-size: 16px; outline: none; }
+#q:focus { border-color: var(--accent); }
+
+#tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin-bottom: 50px; }
+.tile { position: relative; width: 96px; text-align: center; cursor: pointer; }
+.tile .ico { width: 72px; height: 72px; margin: 0 auto 8px; border-radius: 16px; background: var(--card); backdrop-filter: blur(14px); display: grid; place-items: center; transition: transform .12s; }
+.tile:hover .ico { transform: translateY(-3px); }
+.tile .ico img { width: 36px; height: 36px; border-radius: 6px; }
+.tile .ico span { font-size: 26px; font-weight: 700; }
+.tile .name { font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tile .rm { position: absolute; top: -6px; right: 8px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: #e5484d; color: #fff; cursor: pointer; display: none; }
+body.editing .tile .rm { display: block; }
+
+h2 { font-size: 17px; margin-bottom: 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.card { background: var(--card); backdrop-filter: blur(14px); border-radius: 20px; padding: 18px; min-height: 300px; }
+.cardTitle { font-size: 13px; opacity: .8; margin-bottom: 12px; }
+
+#wpCard { padding: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+#wpPreview { position: absolute; inset: 0; background: #141414 url('default-wallpaper.jpg') center / cover no-repeat; }
+.wpBtns { position: relative; padding: 14px; display: flex; gap: 8px; }
+.pill { height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--accent); color: var(--accent-text); font-weight: 600; cursor: pointer; }
+.pill.ghost { background: rgba(255,255,255,.16); color: #fff; }
+.pill:hover { filter: brightness(1.08); }
+
+#clocks { display: flex; flex-direction: column; justify-content: center; }
+.clock { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,.18); }
+.clock:last-child { border-bottom: 0; }
+.clock small { display: block; opacity: .65; margin-top: 2px; }
+.clock .t { font-size: 24px; font-weight: 600; }
+
+#timer { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+#ring { width: 130px; height: 130px; border-radius: 50%; border: 12px solid rgba(255,255,255,.7); display: grid; place-items: center; }
+#playBtn { width: 52px; height: 52px; border: 0; border-radius: 50%; background: rgba(255,255,255,.15); color: #fff; font-size: 20px; cursor: pointer; }
+#timeRow { display: flex; align-items: center; gap: 18px; font-size: 26px; }
+#timeRow button { border: 0; background: transparent; color: #fff; font-size: 24px; cursor: pointer; }
+#modes { display: flex; border: 2px solid rgba(255,255,255,.5); border-radius: 22px; padding: 2px; }
+#modes button { border: 0; background: transparent; color: #fff; height: 34px; padding: 0 18px; border-radius: 18px; cursor: pointer; font-size: 14px; }
+#modes button.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+
+#todoInput { width: 100%; height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: var(--accent); color: var(--accent-text); font-weight: 600; outline: none; }
+#todoInput::placeholder { color: var(--accent-text); opacity: .8; }
+#todoList { list-style: none; padding: 0; margin-top: 12px; max-height: 190px; overflow: auto; }
+#todoList li { display: flex; align-items: center; gap: 8px; padding: 7px 0; }
+#todoList li.done span { text-decoration: line-through; opacity: .5; }
+#todoList span { flex: 1; }
+#todoList button { border: 0; background: transparent; color: #ccc; cursor: pointer; }
+
+#weather { position: fixed; top: 24px; right: 24px; min-height: 0; width: 170px; padding: 14px; z-index: 2; }
+#weather .city { font-size: 13px; opacity: .8; }
+#weather .temp { font-size: 26px; font-weight: 600; margin-top: 6px; }
+#weather .range { font-size: 12px; opacity: .7; }
+
+#customizeBtn { position: fixed; right: 28px; bottom: 28px; z-index: 3; height: 40px; }
+#panel { position: fixed; right: 28px; bottom: 80px; z-index: 3; width: 260px; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: rgba(24,24,30,.92); backdrop-filter: blur(16px); border-radius: 18px; }
+#panel[hidden] { display: none; }
+#panel label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+#panel label.row { flex-direction: row; align-items: center; }
+
+dialog { margin: auto; padding: 20px; width: 320px; border: 0; border-radius: 18px; background: #23232b; color: #fff; }
+dialog::backdrop { background: rgba(0,0,0,.55); }
+dialog input { width: 100%; height: 38px; margin-bottom: 10px; padding: 0 12px; border: 1px solid #444; border-radius: 10px; background: #14141a; color: #fff; outline: none; }
+.dlgBtns { display: flex; justify-content: flex-end; gap: 8px; }
