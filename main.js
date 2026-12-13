@@ -13,6 +13,10 @@ const setupDownloads = require('./downloads');
 const store = require('./features');
 const updates = require('./updater');
 const privacy = require('./privacy');
+const extras = require('./extras');
+const OFFLINE_FILE = path.join(__dirname, 'offline.html');
+const SIDE_W = 44;
+let splitId = null;
 const SETTINGS_FILE = path.join(__dirname, 'settings.html');
 const homeURL = () => (store.data.settings.home ? normalize(store.data.settings.home) : HOME);
 const searchURL = (q) => store.ENGINES[store.data.settings.engine] + encodeURIComponent(q);
@@ -80,9 +84,14 @@ function layout() {
   const top = TOOLBAR_H + (findOpen ? 40 : 0);
   for (const t of tabs) {
     if (!t.view) continue;
-    const active = t.id === activeId;
-    t.view.setVisible(active);
-    if (active) t.view.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
+    const split = splitId !== null && splitId !== activeId && !!getTab(splitId)?.view;
+    const shown = t.id === activeId || (split && t.id === splitId);
+    t.view.setVisible(shown);
+    if (!shown) continue;
+    const x = store.data.sidebar ? SIDE_W : 0;
+    const half = split ? Math.floor((w - x) / 2) : w - x;
+    const right = split && t.id === splitId;
+    t.view.setBounds({ x: right ? x + half + 2 : x, y: top, width: right ? w - x - half - 2 : half, height: Math.max(0, h - top) });
   }
 }
 
@@ -114,6 +123,10 @@ function wake(tab) {
   wc.on('before-input-event', handleShortcut);
   wc.on('did-navigate', (_e, u) => { tab.url = u; if (!tab.private) store.visit(u); });
   wc.on('page-title-updated', (_e, title) => { tab.title = title; if (!tab.private) store.visit(wc.getURL(), title); sendState(); });
+  // no internet (or DNS failure): show the offline game
+  wc.on('did-fail-load', (_e, code, _d, url, isMain) => {
+    if (isMain && (code === -106 || (code === -105 && !require('electron').net.isOnline())) && /^https?:/i.test(url)) wc.loadFile(OFFLINE_FILE, { query: { u: url } });
+  });
   wc.on('page-favicon-updated', (_e, favicons) => { tab.favicon = tab.private ? '' : favicons[0] || ''; sendState(); });
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'did-fail-load']) {
     wc.on(ev, sendState);
@@ -133,7 +146,7 @@ function dropView(tab) {
 function sleepIdleTabs() {
   let changed = false;
   for (const t of tabs) {
-    if (t.id === activeId || !t.view || !store.data.settings.sleep || Date.now() - t.used < store.data.settings.sleep * 60000) continue;
+    if (t.id === activeId || t.id === splitId || !t.view || !store.data.settings.sleep || Date.now() - t.used < store.data.settings.sleep * 60000) continue;
     if (t.view.webContents.isCurrentlyAudible()) continue;
     dropView(t);
     changed = true;
@@ -147,6 +160,7 @@ function switchTab(id) {
   const prev = getTab(activeId);
   if (prev) prev.used = Date.now();
   if (prev !== tab) closeFind();
+  if (splitId === id) splitId = prev && prev !== tab ? prev.id : null;
   activeId = id;
   if (!tab.view) wake(tab);
   layout();
@@ -158,6 +172,7 @@ function closeTab(id) {
   const i = tabs.findIndex((t) => t.id === id);
   if (i === -1) return;
   const [tab] = tabs.splice(i, 1);
+  if (splitId === id) splitId = null;
   if (!tab.private) closed.push(urlOf(tab));
   dropView(tab);
   if (tab.private && !tabs.some((t) => t.private)) wipePrivate();
@@ -252,8 +267,31 @@ ipcMain.on('tab-menu', (_e, id) => {
   if (!tab) return;
   Menu.buildFromTemplate([
     { label: tab.pinned ? 'Unpin tab' : 'Pin tab', click: () => { tab.pinned = !tab.pinned; sortPinned(); sendState(); } },
+    splitId === null
+      ? { label: 'Split with current tab', enabled: id !== activeId, click: () => { splitId = id; if (!tab.view) wake(tab); layout(); } }
+      : { label: 'Close split view', click: () => { splitId = null; layout(); } },
     { label: 'Close tab', click: () => closeTab(id) },
   ]).popup({ window: win });
+});
+
+function searchTabs() {
+  findOpen = true;
+  layout();
+  win.webContents.focus();
+  win.webContents.send('tab-search');
+}
+function toggleSidebar() {
+  store.data.sidebar = !store.data.sidebar;
+  store.save();
+  win.webContents.send('sidebar', store.data.sidebar);
+  layout();
+}
+ipcMain.on('side-open', (_e, i) => {
+  const url = extras.SIDEBAR[i];
+  if (!url) return;
+  const origin = new URL(url).origin;
+  const t = tabs.find((t) => !t.private && urlOf(t).startsWith(origin + '/'));
+  if (t) switchTab(t.id); else createTab(url);
 });
 
 function showMainMenu() {
@@ -274,6 +312,12 @@ function showMainMenu() {
     { label: 'Screenshot (visible area)', click: () => savePage('png') },
     { label: 'Save page as PDF', click: () => savePage('pdf') },
     { label: 'Settings', click: openSettings },
+    { type: 'separator' },
+    { label: 'Picture in picture    Alt+P', click: () => extras.pip(active()) },
+    { label: 'Reader mode    F9', click: () => extras.reader(active()) },
+    { label: 'Search tabs    Ctrl+Shift+A', click: searchTabs },
+    { label: 'Sidebar', type: 'checkbox', checked: !!store.data.sidebar, click: toggleSidebar },
+    { label: 'Import bookmarks…', click: () => extras.importBookmarks(win) },
     { type: 'separator' },
     { label: 'Check for updates', click: updates.checkNow },
     { label: `Version ${app.getVersion()}  (Chromium ${process.versions.chrome})`, enabled: false },
@@ -310,7 +354,7 @@ function createWindow() {
   win.on('resize', layout);
   win.on('maximize', layout);
   win.on('unmaximize', layout);
-  win.webContents.on('did-finish-load', () => { win.webContents.send('theme', store.data.theme); if (tabs.length === 0) restoreSession(); else sendState(); });
+  win.webContents.on('did-finish-load', () => { win.webContents.send('theme', store.data.theme); win.webContents.send('sidebar', !!store.data.sidebar); if (tabs.length === 0) restoreSession(); else sendState(); });
   win.on('close', () => store.flush());
 
   Menu.setApplicationMenu(null);
@@ -339,10 +383,13 @@ function handleShortcut(event, input) {
   const zoom = (d) => { const w = active(); if (w) w.setZoomLevel(d === 0 ? 0 : w.getZoomLevel() + d); };
   let handled = true;
 
+  if (k === 'f9') extras.reader(active());
+  if (input.alt && !ctrl && k === 'p') extras.pip(active());
   if (ctrl && !input.alt) {
     if (k === 't') input.shift ? reopenTab() : createTab(homeURL());
     else if (k === 'n' && input.shift) newPrivateTab();
     else if (k === 'd') toggleBookmark();
+    else if (k === 'a' && input.shift) searchTabs();
     else if (k === 'f') openFind();
     else if (k === 'w' && !input.shift) closeTab(activeId);
     else if (k === 'l') { win.webContents.focus(); win.webContents.send('focus-address'); }

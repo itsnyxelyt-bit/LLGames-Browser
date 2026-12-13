@@ -42,7 +42,7 @@ function render() {
     $('reload').classList.toggle('loading', !!a.loading);
     if (document.activeElement !== address) {
       const u = a.url.split(/[?#]/)[0];
-      address.value = (a.url === 'about:blank' || /newtab\.html$/i.test(u)) ? '' : /downloads\.html$/i.test(u) ? 'llgames://downloads' : /settings\.html$/i.test(u) ? 'llgames://settings' : a.url;
+      address.value = (a.url === 'about:blank' || /newtab\.html$/i.test(u)) ? '' : /offline\.html$/i.test(u) ? new URL(a.url).searchParams.get('u') : /downloads\.html$/i.test(u) ? 'llgames://downloads' : /settings\.html$/i.test(u) ? 'llgames://settings' : a.url;
     }
   }
 }
@@ -77,11 +77,38 @@ address.addEventListener('input', async (e) => {
 const findbar = $('findbar'), findInput = $('findInput');
 browserAPI.onFind((open) => {
   findbar.hidden = !open;
+  tabMode = false;
+  findInput.value = '';
+  $('tabResults').textContent = '';
   if (open) { findInput.focus(); findInput.select(); }
 });
-findInput.addEventListener('input', () => browserAPI.find(findInput.value, true, false));
+let tabMode = false;
+function matches() {
+  const q = findInput.value.toLowerCase();
+  return state.tabs.filter((t) => `${t.title} ${t.url}`.toLowerCase().includes(q)).slice(0, 4);
+}
+function pick(id) { browserAPI.findClose(); browserAPI.switchTab(id); }
+function showResults() {
+  $('tabResults').replaceChildren(...matches().map((t) => {
+    const b = document.createElement('button');
+    b.textContent = t.title.slice(0, 24);
+    b.onclick = () => pick(t.id);
+    return b;
+  }));
+}
+browserAPI.onTabSearch(() => {
+  tabMode = true;
+  findbar.hidden = false;
+  findInput.value = '';
+  findInput.focus();
+  showResults();
+});
+browserAPI.onSidebar((on) => { $('sidebar').hidden = !on; });
+[...$('sidebar').children].forEach((b, i) => { b.onclick = () => browserAPI.sideOpen(i); });
+findInput.addEventListener('input', () => (tabMode ? showResults() : browserAPI.find(findInput.value, true, false)));
 findInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') browserAPI.find(findInput.value, !e.shiftKey, true);
+  if (e.key === 'Enter' && tabMode) { const m = matches()[0]; if (m) pick(m.id); }
+  else if (e.key === 'Enter') browserAPI.find(findInput.value, !e.shiftKey, true);
   if (e.key === 'Escape') browserAPI.findClose();
 });
 browserAPI.onTheme((c) => { $('toolbar').style.background = c; });

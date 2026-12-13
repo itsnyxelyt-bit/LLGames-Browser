@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('browserAPI', {
   onTheme: (cb) => ipcRenderer.on('theme', (_e, c) => cb(c)),
   moveTab: (from, to) => ipcRenderer.send('move-tab', from, to),
   tabMenu: (id) => ipcRenderer.send('tab-menu', id),
+  sideOpen: (i) => ipcRenderer.send('side-open', i),
+  onSidebar: (cb) => ipcRenderer.on('sidebar', (_e, on) => cb(on)),
+  onTabSearch: (cb) => ipcRenderer.on('tab-search', () => cb()),
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
   onFocusAddress: (cb) => ipcRenderer.on('focus-address', () => cb()),
 });
