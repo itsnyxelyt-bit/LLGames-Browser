@@ -1,3 +1,5 @@
+let engine = 'https://www.google.com/search?q=';
+window.engineAPI?.get().then((e) => { engine = e; });
 const api = window.newtabAPI || {
   getSettings: async () => ({}), setSettings: async () => false, pickWallpaper: async () => null,
 };
@@ -26,7 +28,7 @@ function normalize(input) {
   if (/^(https?|file|about|chrome):/i.test(input)) return input;
   const host = !/\s/.test(input) && (/^localhost(:\d+)?(\/.*)?$/i.test(input) ||
     /^(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/.*)?$/.test(input) || /^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(input));
-  return host ? 'https://' + input : 'https://www.google.com/search?q=' + encodeURIComponent(input);
+  return host ? 'https://' + input : engine + encodeURIComponent(input);
 }
 const go = (u) => { if (u) location.href = u; };
 

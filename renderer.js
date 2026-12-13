@@ -9,7 +9,14 @@ function render() {
   for (const t of state.tabs) {
     const el = document.createElement('div');
     el.className = 'tab' + (t.id === state.activeId ? ' active' : '');
+    if (t.private) el.classList.add('private');
     if (!seen.has(t.id)) el.classList.add('enter');
+    if (t.pinned) { el.classList.add('pinned'); el.title = t.title; }
+    el.draggable = true;
+    el.ondragstart = (e) => e.dataTransfer.setData('tab', String(t.id));
+    el.ondragover = (e) => e.preventDefault();
+    el.ondrop = (e) => { e.preventDefault(); browserAPI.moveTab(Number(e.dataTransfer.getData('tab')), t.id); };
+    el.oncontextmenu = (e) => { e.preventDefault(); browserAPI.tabMenu(t.id); };
     el.onclick = () => browserAPI.switchTab(t.id);
     el.onauxclick = (e) => { if (e.button === 1) browserAPI.closeTab(t.id); };
 
@@ -19,7 +26,7 @@ function render() {
       const i = document.createElement('img'); i.src = t.favicon; el.append(i);
     }
     const title = document.createElement('span');
-    title.className = 'title'; title.textContent = t.title;
+    title.className = 'title'; title.textContent = (t.private ? '🕶 ' : '') + t.title;
     const close = document.createElement('button');
     close.className = 'close'; close.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
     close.onclick = (e) => { e.stopPropagation(); browserAPI.closeTab(t.id); };
@@ -35,7 +42,7 @@ function render() {
     $('reload').classList.toggle('loading', !!a.loading);
     if (document.activeElement !== address) {
       const u = a.url.split(/[?#]/)[0];
-      address.value = (a.url === 'about:blank' || /newtab\.html$/i.test(u)) ? '' : /downloads\.html$/i.test(u) ? 'llgames://downloads' : a.url;
+      address.value = (a.url === 'about:blank' || /newtab\.html$/i.test(u)) ? '' : /downloads\.html$/i.test(u) ? 'llgames://downloads' : /settings\.html$/i.test(u) ? 'llgames://settings' : a.url;
     }
   }
 }

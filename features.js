@@ -1,9 +1,10 @@
 // Saved data (history, bookmarks, session, theme) + a small ad blocker
-const { app, session } = require('electron');
+const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const file = () => path.join(app.getPath('userData'), 'browser-data.json');
-const data = { history: [], bookmarks: [], session: null, theme: '#2a2c36' };
+const data = { history: [], bookmarks: [], session: null, theme: '#2a2c36', perms: {}, settings: { engine: 'google', home: '', sleep: 10, adblock: true } };
+const ENGINES = { google: 'https://www.google.com/search?q=', bing: 'https://www.bing.com/search?q=', duckduckgo: 'https://duckduckgo.com/?q=' };
 let timer;
 const flush = () => { clearTimeout(timer); try { fs.writeFileSync(file(), JSON.stringify(data)); } catch {} };
 const save = () => { clearTimeout(timer); timer = setTimeout(flush, 1000); };
@@ -28,10 +29,10 @@ function suggest(text) {
 
 const ADS = ['doubleclick.net', 'googlesyndication.com', 'googleadservices.com', 'adservice.google.com',
   'adnxs.com', 'taboola.com', 'outbrain.com', 'criteo.com', 'popads.net', 'propellerads.com', 'amazon-adsystem.com'];
-function blockAds() {
-  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
+function blockAds(ses) {
+  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
     const host = new URL(d.url).hostname;
-    cb({ cancel: d.resourceType !== 'mainFrame' && ADS.some((a) => host === a || host.endsWith('.' + a)) });
+    cb({ cancel: data.settings.adblock && d.resourceType !== 'mainFrame' && ADS.some((a) => host === a || host.endsWith('.' + a)) });
   });
 }
-module.exports = { data, save, flush, load, visit, suggest, blockAds };
+module.exports = { ENGINES, data, save, flush, load, visit, suggest, blockAds };

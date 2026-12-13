@@ -26,3 +26,14 @@ if (page.endsWith('/downloads.html')) {
     onUpdate: (cb) => ipcRenderer.on('dl:update', (_e, list) => cb(list)),
   });
 }
+
+if (page.endsWith('/newtab.html')) {
+  contextBridge.exposeInMainWorld('engineAPI', { get: () => ipcRenderer.invoke('cfg:engine') });
+}
+if (page.endsWith('/settings.html')) {
+  contextBridge.exposeInMainWorld('settingsAPI', {
+    get: () => ipcRenderer.invoke('cfg:get'),
+    set: (s) => ipcRenderer.invoke('cfg:set', s),
+    clear: (what) => ipcRenderer.invoke('cfg:clear', what),
+  });
+}

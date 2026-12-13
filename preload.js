@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('browserAPI', {
   findClose: () => ipcRenderer.send('find-close'),
   onFind: (cb) => ipcRenderer.on('find', (_e, open) => cb(open)),
   onTheme: (cb) => ipcRenderer.on('theme', (_e, c) => cb(c)),
+  moveTab: (from, to) => ipcRenderer.send('move-tab', from, to),
+  tabMenu: (id) => ipcRenderer.send('tab-menu', id),
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
   onFocusAddress: (cb) => ipcRenderer.on('focus-address', () => cb()),
 });

@@ -12,8 +12,11 @@ const setupDownloads = require('./downloads');
 
 const store = require('./features');
 const updates = require('./updater');
+const privacy = require('./privacy');
+const SETTINGS_FILE = path.join(__dirname, 'settings.html');
+const homeURL = () => (store.data.settings.home ? normalize(store.data.settings.home) : HOME);
+const searchURL = (q) => store.ENGINES[store.data.settings.engine] + encodeURIComponent(q);
 
-const SLEEP_AFTER = 10 * 60 * 1000;
 let win;
 let findOpen = false;
 const closed = [];
@@ -33,7 +36,7 @@ function normalize(input) {
       /^(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/.*)?$/.test(input) ||
       /^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(input));
   if (looksLikeHost) return 'https://' + input;
-  return 'https://www.google.com/search?q=' + encodeURIComponent(input);
+  return searchURL(input);
 }
 
 const getTab = (id) => tabs.find((t) => t.id === id);
@@ -50,11 +53,12 @@ function sendState() {
   win.webContents.send('state', {
     activeId,
     tabs: tabs.map((t) => {
-      if (!t.view) return { private: t.private, id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon };
+      if (!t.view) return { pinned: t.pinned, private: t.private, id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon };
       const wc = t.view.webContents;
       return {
         id: t.id,
         private: t.private,
+        pinned: t.pinned,
         title: t.title || wc.getTitle() || 'New Tab',
         url: wc.getURL(),
         favicon: t.favicon || '',
@@ -66,7 +70,7 @@ function sendState() {
     }),
   });
   const normal = tabs.filter((t) => !t.private);
-  store.data.session = { urls: normal.map(urlOf), active: normal.findIndex((t) => t.id === activeId) };
+  store.data.session = { urls: normal.map(urlOf), pinned: normal.map((t) => !!t.pinned), active: normal.findIndex((t) => t.id === activeId) };
   store.save();
 }
 
@@ -85,7 +89,7 @@ function layout() {
 // A sleeping tab has no view; it is rebuilt when opened
 const urlOf = (t) => (t.view ? t.view.webContents.getURL() || t.url : t.url);
 
-function createTab(url = HOME, { asleep = false, private: priv = false } = {}) {
+function createTab(url = homeURL(), { asleep = false, private: priv = false } = {}) {
   const tab = { private: priv, id: nextId++, view: null, url: normalize(url), title: '', favicon: '', used: Date.now() };
   tabs.push(tab);
   if (asleep) return tab;
@@ -129,7 +133,7 @@ function dropView(tab) {
 function sleepIdleTabs() {
   let changed = false;
   for (const t of tabs) {
-    if (t.id === activeId || !t.view || Date.now() - t.used < SLEEP_AFTER) continue;
+    if (t.id === activeId || !t.view || !store.data.settings.sleep || Date.now() - t.used < store.data.settings.sleep * 60000) continue;
     if (t.view.webContents.isCurrentlyAudible()) continue;
     dropView(t);
     changed = true;
@@ -157,7 +161,7 @@ function closeTab(id) {
   if (!tab.private) closed.push(urlOf(tab));
   dropView(tab);
   if (tab.private && !tabs.some((t) => t.private)) wipePrivate();
-  if (tabs.length === 0) return createTab(HOME);
+  if (tabs.length === 0) return createTab(homeURL());
   if (activeId === id) switchTab(tabs[Math.min(i, tabs.length - 1)].id);
   else sendState();
 }
@@ -175,14 +179,15 @@ function wipePrivate() {
   s.clearCache();
   s.clearAuthCache();
 }
-const newPrivateTab = () => createTab(HOME, { private: true });
+const newPrivateTab = () => createTab(homeURL(), { private: true });
 
 function reopenTab() { if (closed.length) createTab(closed.pop()); }
 
 function restoreSession() {
   const s = store.data.session;
-  if (!s?.urls?.length) return createTab(HOME);
+  if (!s?.urls?.length) return createTab(homeURL());
   const list = s.urls.map((u) => createTab(u, { asleep: true }));
+  list.forEach((t, i) => { t.pinned = !!s.pinned?.[i]; });
   switchTab((list[s.active] || list[0]).id);
 }
 
@@ -215,6 +220,42 @@ function setTheme(color) {
   win.webContents.send('theme', color);
 }
 
+function openSettings() {
+  const t = tabs.find((t) => isPage(urlOf(t), SETTINGS_FILE));
+  if (t) switchTab(t.id); else createTab(pathToFileURL(SETTINGS_FILE).href);
+}
+
+async function savePage(kind) {
+  const wc = active();
+  if (!wc) return;
+  try {
+    const buf = kind === 'png' ? (await wc.capturePage()).toPNG() : await wc.printToPDF({ printBackground: true });
+    const name = (wc.getTitle() || 'page').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
+    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), `${name}.${kind}`), filters: [{ name: kind.toUpperCase(), extensions: [kind] }] });
+    if (!r.canceled) fs.writeFileSync(r.filePath, buf);
+  } catch (e) {
+    dialog.showErrorBox('Could not save the page', e.message);
+  }
+}
+
+// Pinned tabs always stay on the left
+const sortPinned = () => tabs.sort((a, b) => !!b.pinned - !!a.pinned);
+ipcMain.on('move-tab', (_e, from, to) => {
+  const i = tabs.findIndex((t) => t.id === from), j = tabs.findIndex((t) => t.id === to);
+  if (i < 0 || j < 0 || i === j) return;
+  tabs.splice(j, 0, ...tabs.splice(i, 1));
+  sortPinned();
+  sendState();
+});
+ipcMain.on('tab-menu', (_e, id) => {
+  const tab = getTab(id);
+  if (!tab) return;
+  Menu.buildFromTemplate([
+    { label: tab.pinned ? 'Unpin tab' : 'Pin tab', click: () => { tab.pinned = !tab.pinned; sortPinned(); sendState(); } },
+    { label: 'Close tab', click: () => closeTab(id) },
+  ]).popup({ window: win });
+});
+
 function showMainMenu() {
   const link = (x) => ({ label: (x.title || x.url).slice(0, 50), click: () => createTab(x.url) });
   const list = (a) => (a.length ? a.slice(0, 20).map(link) : [{ label: '(empty)', enabled: false }]);
@@ -230,6 +271,9 @@ function showMainMenu() {
     { label: 'Find in page    Ctrl+F', click: openFind },
     { label: 'Reopen closed tab    Ctrl+Shift+T', enabled: closed.length > 0, click: reopenTab },
     { label: 'Downloads    Ctrl+J', click: openDownloadsTab },
+    { label: 'Screenshot (visible area)', click: () => savePage('png') },
+    { label: 'Save page as PDF', click: () => savePage('pdf') },
+    { label: 'Settings', click: openSettings },
     { type: 'separator' },
     { label: 'Check for updates', click: updates.checkNow },
     { label: `Version ${app.getVersion()}  (Chromium ${process.versions.chrome})`, enabled: false },
@@ -273,7 +317,7 @@ function createWindow() {
   win.webContents.on('before-input-event', handleShortcut);
 }
 
-ipcMain.on('new-tab', () => createTab(HOME));
+ipcMain.on('new-tab', () => createTab(homeURL()));
 ipcMain.on('close-tab', (_e, id) => closeTab(id));
 ipcMain.on('switch-tab', (_e, id) => switchTab(id));
 ipcMain.on('navigate', (_e, input) => active()?.loadURL(normalize(input)));
@@ -284,7 +328,7 @@ ipcMain.on('reload', () => {
   if (!wc) return;
   wc.isLoading() ? wc.stop() : wc.reload();
 });
-ipcMain.on('home', () => active()?.loadURL(HOME));
+ipcMain.on('home', () => active()?.loadURL(homeURL()));
 
 // ---- Keyboard shortcuts (no menu bar) ----
 function handleShortcut(event, input) {
@@ -296,7 +340,7 @@ function handleShortcut(event, input) {
   let handled = true;
 
   if (ctrl && !input.alt) {
-    if (k === 't') input.shift ? reopenTab() : createTab(HOME);
+    if (k === 't') input.shift ? reopenTab() : createTab(homeURL());
     else if (k === 'n' && input.shift) newPrivateTab();
     else if (k === 'd') toggleBookmark();
     else if (k === 'f') openFind();
@@ -390,7 +434,7 @@ function showContextMenu(wc, p) {
     const q = p.selectionText.trim();
     items.push(
       { role: 'copy' },
-      { label: `Search Google for "${q.length > 30 ? q.slice(0, 30) + '…' : q}"`, click: () => open('https://www.google.com/search?q=' + encodeURIComponent(q)) },
+      { label: `Search for "${q.length > 30 ? q.slice(0, 30) + '…' : q}"`, click: () => open(searchURL(q)) },
     );
     sep();
   }
@@ -448,6 +492,9 @@ app.whenReady().then(() => {
   incognito.setUserAgent(ua);
   setupDownloads({ getWindow: () => win, broadcast, isDownloadsPage: fromDownloads, privateSession: incognito });
   store.load();
+  privacy.guard(ses, () => win, false);
+  privacy.guard(incognito, () => win, true);
+  privacy.settingsIPC((e) => isPage(e.sender.getURL(), SETTINGS_FILE), () => {});
   store.blockAds(ses);
   store.blockAds(incognito);
   createWindow();

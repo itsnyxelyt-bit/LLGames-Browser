@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Settings</title>
+<style>
+  body { font: 15px system-ui, sans-serif; background: #1b1c22; color: #e6e6ea; max-width: 520px; margin: 40px auto; padding: 0 16px; }
+  label { display: block; margin: 14px 0; }
+  select, input[type=text], input[type=number] { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px; border-radius: 8px; border: 1px solid #444; background: #14151a; color: inherit; }
+  button { padding: 8px 16px; border: 0; border-radius: 8px; background: #6b4fd8; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+  <h2>Settings</h2>
+  <label>Search engine<select id="engine"><option value="google">Google</option><option value="bing">Bing</option><option value="duckduckgo">DuckDuckGo</option></select></label>
+  <label>Home page (empty = new tab page)<input id="home" type="text" placeholder="https://llgames.ir"></label>
+  <label>Sleep idle tabs after (minutes, 0 = never)<input id="sleep" type="number" min="0"></label>
+  <label><input id="adblock" type="checkbox"> Block ads</label>
+  <h2>Clear data</h2>
+  <label><input id="history" type="checkbox" checked> History</label>
+  <label><input id="cookies" type="checkbox"> Cookies and site data (signs you out)</label>
+  <label><input id="cache" type="checkbox" checked> Cache</label>
+  <label><input id="perms" type="checkbox"> Site permissions</label>
+  <button id="clear">Clear now</button> <span id="msg"></span>
+  <script src="settings.js"></script>
+</body>
+</html>
