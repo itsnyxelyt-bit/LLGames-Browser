@@ -1,6 +1,6 @@
 {
   "name": "llgames-browser",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "LLGames Browser",
   "main": "main.js",
   "scripts": {
