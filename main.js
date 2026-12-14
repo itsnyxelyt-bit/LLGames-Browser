@@ -590,7 +590,7 @@ function showContextMenu(wc, p) {
     const q = p.selectionText.trim();
     items.push(
       { role: 'copy' },
-      { label: 'Translate to Persian', click: () => open(tools.translateURL(q)) },
+      { label: 'Translate to', submenu: Object.entries(tools.LANGUAGES).map(([label, code]) => ({ label, click: () => open(tools.translateURL(q, code)) })) },
       { label: `Search for "${q.length > 30 ? q.slice(0, 30) + '…' : q}"`, click: () => open(searchURL(q)) },
     );
     sep();

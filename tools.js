@@ -18,7 +18,8 @@ async function darken(wc) {
   }
 }
 
-const translateURL = (text) => 'https://translate.google.com/?sl=auto&tl=fa&op=translate&text=' + encodeURIComponent(text.slice(0, 4000));
+const LANGUAGES = { فارسی: 'fa', English: 'en', العربية: 'ar', Türkçe: 'tr', Deutsch: 'de', Français: 'fr', Español: 'es', Русский: 'ru', 中文: 'zh-CN', 日本語: 'ja' };
+const translateURL = (text, lang) => `https://translate.google.com/?sl=auto&tl=${lang}&op=translate&text=` + encodeURIComponent(text.slice(0, 4000));
 
 async function showQR(parent, url) {
   if (!/^https?:/i.test(url)) return;
@@ -56,4 +57,4 @@ function startFocus(win, minutes) {
     dialog.showMessageBox(win, { message: 'Focus time is over. Take a break!' });
   }, minutes * 60000);
 }
-module.exports = { darken, translateURL, showQR, bookmarksIPC, startFocus, stopFocus };
+module.exports = { darken, LANGUAGES, translateURL, showQR, bookmarksIPC, startFocus, stopFocus };
