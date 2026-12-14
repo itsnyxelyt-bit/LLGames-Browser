@@ -57,12 +57,13 @@ function sendState() {
   win.webContents.send('state', {
     activeId,
     tabs: tabs.map((t) => {
-      if (!t.view) return { pinned: t.pinned, private: t.private, id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon };
+      if (!t.view) return { group: t.group, pinned: t.pinned, private: t.private, id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon };
       const wc = t.view.webContents;
       return {
         id: t.id,
         private: t.private,
         pinned: t.pinned,
+        group: t.group,
         title: t.title || wc.getTitle() || 'New Tab',
         url: wc.getURL(),
         favicon: t.favicon || '',
@@ -74,7 +75,7 @@ function sendState() {
     }),
   });
   const normal = tabs.filter((t) => !t.private);
-  store.data.session = { urls: normal.map(urlOf), pinned: normal.map((t) => !!t.pinned), active: normal.findIndex((t) => t.id === activeId) };
+  store.data.session = { urls: normal.map(urlOf), pinned: normal.map((t) => !!t.pinned), groups: normal.map((t) => t.group || null), active: normal.findIndex((t) => t.id === activeId) };
   store.save();
 }
 
@@ -202,7 +203,14 @@ function restoreSession() {
   const s = store.data.session;
   if (!s?.urls?.length) return createTab(homeURL());
   const list = s.urls.map((u) => createTab(u, { asleep: true }));
-  list.forEach((t, i) => { t.pinned = !!s.pinned?.[i]; });
+  const groups = new Map();
+  list.forEach((t, i) => {
+    t.pinned = !!s.pinned?.[i];
+    const g = s.groups?.[i];
+    if (!g) return;
+    if (!groups.has(g.gid)) groups.set(g.gid, g);
+    t.group = groups.get(g.gid);
+  });
   switchTab((list[s.active] || list[0]).id);
 }
 
@@ -254,10 +262,62 @@ async function savePage(kind) {
 }
 
 // Pinned tabs always stay on the left
-const sortPinned = () => tabs.sort((a, b) => !!b.pinned - !!a.pinned);
+// Pinned tabs stay on the left; members of a group stay together
+function sortPinned() {
+  const rest = tabs.filter((t) => !t.pinned);
+  const blocks = new Map();
+  for (const t of rest) {
+    const key = t.group || t;
+    if (!blocks.has(key)) blocks.set(key, []);
+    blocks.get(key).push(t);
+  }
+  tabs.splice(0, tabs.length, ...tabs.filter((t) => t.pinned), ...[...blocks.values()].flat());
+}
+
+const COLORS = { Blue: '#4f8cff', Red: '#ff5c5c', Green: '#3ccf7a', Yellow: '#f0b429', Purple: '#a77bff' };
+let nextGroup = Date.now();
+function setGroup(tab, group) {
+  tab.group = group;
+  if (group) tab.pinned = false;
+  sortPinned();
+  sendState();
+}
+function groupMenu(tab) {
+  const groups = [...new Set(tabs.map((t) => t.group).filter(Boolean))];
+  const items = [
+    { label: 'Add to new group', submenu: Object.entries(COLORS).map(([name, color]) => ({ label: name, click: () => setGroup(tab, { gid: ++nextGroup, name, color }) })) },
+    ...groups.filter((g) => g !== tab.group).map((g) => ({ label: `Move to group: ${g.name}`, click: () => setGroup(tab, g) })),
+  ];
+  if (tab.group) {
+    items.push(
+      { label: 'Rename group…', click: () => renameGroup(tab.group) },
+      { label: 'Remove from group', click: () => setGroup(tab, null) },
+    );
+  }
+  return items;
+}
+function renameGroup(g) {
+  findOpen = true;
+  layout();
+  win.webContents.focus();
+  win.webContents.send('group-rename', g.gid, g.name);
+}
+ipcMain.on('group-name', (_e, gid, name) => {
+  const g = tabs.find((t) => t.group?.gid === gid)?.group;
+  if (g && name.trim()) g.name = name.trim().slice(0, 20);
+  closeFind();
+  sendState();
+});
+ipcMain.on('group-toggle', (_e, gid) => {
+  const g = tabs.find((t) => t.group?.gid === gid)?.group;
+  if (!g) return;
+  g.collapsed = !g.collapsed;
+  sendState();
+});
 ipcMain.on('move-tab', (_e, from, to) => {
   const i = tabs.findIndex((t) => t.id === from), j = tabs.findIndex((t) => t.id === to);
   if (i < 0 || j < 0 || i === j) return;
+  if (!tabs[i].pinned) tabs[i].group = tabs[j].group;
   tabs.splice(j, 0, ...tabs.splice(i, 1));
   sortPinned();
   sendState();
@@ -266,10 +326,12 @@ ipcMain.on('tab-menu', (_e, id) => {
   const tab = getTab(id);
   if (!tab) return;
   Menu.buildFromTemplate([
-    { label: tab.pinned ? 'Unpin tab' : 'Pin tab', click: () => { tab.pinned = !tab.pinned; sortPinned(); sendState(); } },
+    { label: tab.pinned ? 'Unpin tab' : 'Pin tab', click: () => { tab.pinned = !tab.pinned; if (tab.pinned) tab.group = null; sortPinned(); sendState(); } },
     splitId === null
       ? { label: 'Split with current tab', enabled: id !== activeId, click: () => { splitId = id; if (!tab.view) wake(tab); layout(); } }
       : { label: 'Close split view', click: () => { splitId = null; layout(); } },
+    ...groupMenu(tab),
+    { type: 'separator' },
     { label: 'Close tab', click: () => closeTab(id) },
   ]).popup({ window: win });
 });

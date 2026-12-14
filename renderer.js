@@ -6,13 +6,27 @@ let seen = new Set();
 
 function render() {
   tabsEl.innerHTML = '';
+  const chips = new Set();
   for (const t of state.tabs) {
+    const g = t.group;
+    if (g && !chips.has(g.gid)) {
+      chips.add(g.gid);
+      const chip = document.createElement('button');
+      chip.className = 'chip';
+      chip.textContent = g.name + (g.collapsed ? ' ▸' : '');
+      chip.style.background = g.color;
+      chip.title = 'Click to collapse or expand';
+      chip.onclick = () => browserAPI.groupToggle(g.gid);
+      tabsEl.append(chip);
+    }
+    if (g?.collapsed && t.id !== state.activeId) continue;
     const el = document.createElement('div');
     el.className = 'tab' + (t.id === state.activeId ? ' active' : '');
     if (t.private) el.classList.add('private');
     if (!seen.has(t.id)) el.classList.add('enter');
     if (t.pinned) { el.classList.add('pinned'); el.title = t.title; }
     el.draggable = true;
+    if (g) el.style.borderTop = `3px solid ${g.color}`;
     el.ondragstart = (e) => e.dataTransfer.setData('tab', String(t.id));
     el.ondragover = (e) => e.preventDefault();
     el.ondrop = (e) => { e.preventDefault(); browserAPI.moveTab(Number(e.dataTransfer.getData('tab')), t.id); };
@@ -77,12 +91,23 @@ address.addEventListener('input', async (e) => {
 const findbar = $('findbar'), findInput = $('findInput');
 browserAPI.onFind((open) => {
   findbar.hidden = !open;
+  renaming = null;
   tabMode = false;
   findInput.value = '';
   $('tabResults').textContent = '';
   if (open) { findInput.focus(); findInput.select(); }
 });
 let tabMode = false;
+let renaming = null;
+browserAPI.onGroupRename((gid, name) => {
+  renaming = gid;
+  tabMode = false;
+  findbar.hidden = false;
+  $('tabResults').textContent = 'Group name: ';
+  findInput.value = name;
+  findInput.focus();
+  findInput.select();
+});
 function matches() {
   const q = findInput.value.toLowerCase();
   return state.tabs.filter((t) => `${t.title} ${t.url}`.toLowerCase().includes(q)).slice(0, 4);
@@ -97,6 +122,7 @@ function showResults() {
   }));
 }
 browserAPI.onTabSearch(() => {
+  renaming = null;
   tabMode = true;
   findbar.hidden = false;
   findInput.value = '';
@@ -105,9 +131,10 @@ browserAPI.onTabSearch(() => {
 });
 browserAPI.onSidebar((on) => { $('sidebar').hidden = !on; });
 [...$('sidebar').children].forEach((b, i) => { b.onclick = () => browserAPI.sideOpen(i); });
-findInput.addEventListener('input', () => (tabMode ? showResults() : browserAPI.find(findInput.value, true, false)));
+findInput.addEventListener('input', () => renaming === null && (tabMode ? showResults() : browserAPI.find(findInput.value, true, false)));
 findInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && tabMode) { const m = matches()[0]; if (m) pick(m.id); }
+  if (e.key === 'Enter' && renaming !== null) browserAPI.groupName(renaming, findInput.value);
+  else if (e.key === 'Enter' && tabMode) { const m = matches()[0]; if (m) pick(m.id); }
   else if (e.key === 'Enter') browserAPI.find(findInput.value, !e.shiftKey, true);
   if (e.key === 'Escape') browserAPI.findClose();
 });

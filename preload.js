@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld('browserAPI', {
   sideOpen: (i) => ipcRenderer.send('side-open', i),
   onSidebar: (cb) => ipcRenderer.on('sidebar', (_e, on) => cb(on)),
   onTabSearch: (cb) => ipcRenderer.on('tab-search', () => cb()),
+  groupToggle: (gid) => ipcRenderer.send('group-toggle', gid),
+  groupName: (gid, name) => ipcRenderer.send('group-name', gid, name),
+  onGroupRename: (cb) => ipcRenderer.on('group-rename', (_e, gid, name) => cb(gid, name)),
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
   onFocusAddress: (cb) => ipcRenderer.on('focus-address', () => cb()),
 });
