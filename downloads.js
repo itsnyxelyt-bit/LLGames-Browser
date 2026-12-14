@@ -22,7 +22,7 @@ function uniquePath(dir, name) {
   return p;
 }
 
-module.exports = function setupDownloads({ getWindow, broadcast, isDownloadsPage }) {
+module.exports = function setupDownloads({ getWindow, broadcast, isDownloadsPage, privateSession }) {
   const dataDir = app.getPath('userData');
   const cfgFile = path.join(dataDir, 'downloads-config.json');
   const histFile = path.join(dataDir, 'downloads-history.json');
@@ -37,7 +37,7 @@ module.exports = function setupDownloads({ getWindow, broadcast, isDownloadsPage
 
   const isLive = (r) => r.state === 'progressing' || r.state === 'paused';
   const saveHistory = () => {
-    try { fs.writeFileSync(histFile, JSON.stringify(records.filter((r) => !isLive(r)).slice(0, 200))); } catch {}
+    try { fs.writeFileSync(histFile, JSON.stringify(records.filter((r) => !isLive(r) && !r.private).slice(0, 200))); } catch {}
   };
 
   function source(url) {
@@ -73,12 +73,12 @@ module.exports = function setupDownloads({ getWindow, broadcast, isDownloadsPage
     if (!timer) timer = setTimeout(() => { timer = null; flush(); }, 250);
   }
 
-  session.defaultSession.on('will-download', (_e, item) => {
+  const onDownload = (isPrivate) => (_e, item) => {
     const id = ++nextId;
     let name = sanitize(item.getFilename());
     if (!path.extname(name) && MIME_EXT[item.getMimeType()]) name += MIME_EXT[item.getMimeType()];
-    const rec = { id, name, url: item.getURL(), path: '', received: 0, total: item.getTotalBytes(), state: 'progressing', startTime: Date.now(), speed: 0 };
-    if (!cfg.ask) { rec.path = uniquePath(cfg.folder, name); item.setSavePath(rec.path); }
+    const rec = { id, private: isPrivate, name, url: item.getURL(), path: '', received: 0, total: item.getTotalBytes(), state: 'progressing', startTime: Date.now(), speed: 0 };
+    if (!cfg.ask) { try { rec.path = uniquePath(cfg.folder, name); } catch { rec.path = uniquePath(app.getPath('downloads'), name); } item.setSavePath(rec.path); }
     records.unshift(rec);
     live.set(id, item);
 
@@ -104,7 +104,9 @@ module.exports = function setupDownloads({ getWindow, broadcast, isDownloadsPage
       push(true);
     });
     push(true);
-  });
+  };
+  session.defaultSession.on('will-download', onDownload(false));
+  privateSession.on('will-download', onDownload(true));
 
   const handle = (ch, fn) => ipcMain.handle(ch, (e, ...args) => (isDownloadsPage(e) ? fn(...args) : null));
   const find = (id) => records.find((r) => r.id === id);

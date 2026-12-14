@@ -113,6 +113,9 @@ function createTab(url = homeURL(), { asleep = false, private: priv = false } = 
   return tab;
 }
 
+// Our own file:// pages may open anything; websites only http(s)
+const fromPageAllowed = (source, target) => source.startsWith('file:') || /^(https?:|about:blank$)/i.test(target);
+
 function wake(tab) {
   const view = new WebContentsView({
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'newtab-preload.js'), ...(tab.private ? { partition: PRIVATE } : {}) },
@@ -122,7 +125,7 @@ function wake(tab) {
 
   const wc = view.webContents;
   wc.setWindowOpenHandler(({ url }) => {
-    createTab(url, { private: tab.private });
+    if (fromPageAllowed(wc.getURL(), url)) createTab(url, { private: tab.private });
     return { action: 'deny' };
   });
   wc.on('context-menu', (_e, params) => showContextMenu(wc, params));
@@ -190,7 +193,7 @@ function closeTab(id) {
   if (tab.private && !tabs.some((t) => t.private)) wipePrivate();
   if (tabs.length === 0) return createTab(homeURL());
   if (activeId === id) switchTab(tabs[Math.min(i, tabs.length - 1)].id);
-  else sendState();
+  else { layout(); sendState(); }
 }
 
 function cycleTab(dir) {
@@ -493,8 +496,8 @@ function handleShortcut(event, input) {
   let handled = true;
 
   if (k === 'f9') extras.reader(active());
-  if (input.alt && !ctrl && k === 'p') extras.pip(active());
-  if (ctrl && !input.alt) {
+  else if (input.alt && !ctrl && k.toLowerCase() === 'p') extras.pip(active());
+  else if (ctrl && !input.alt) {
     if (k === 't') input.shift ? reopenTab() : createTab(homeURL());
     else if (k === 'n' && input.shift) newPrivateTab();
     else if (k === 'd') toggleBookmark();
@@ -550,7 +553,7 @@ function downloadUrl(wc, url) {
 
 function showContextMenu(wc, p) {
   const priv = !!tabs.find((t) => t.view?.webContents === wc)?.private;
-  const open = (url) => createTab(url, { private: priv });
+  const open = (url) => { if (fromPageAllowed(wc.getURL(), url)) createTab(url, { private: priv }); };
   const items = [];
   const sep = () => { if (items.length && items[items.length - 1].type !== 'separator') items.push({ type: 'separator' }); };
 

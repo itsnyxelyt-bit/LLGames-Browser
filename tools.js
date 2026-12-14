@@ -13,6 +13,7 @@ async function darken(wc) {
     }
     const web = /^https?:/i.test(wc.getURL());
     await wc.debugger.sendCommand('Emulation.setAutoDarkModeOverride', { enabled: on && web });
+    if (!on) wc.debugger.detach();
   } catch (e) {
     console.error('Dark mode:', e.message);
   }

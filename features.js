@@ -8,7 +8,7 @@ const ENGINES = { google: 'https://www.google.com/search?q=', bing: 'https://www
 let timer;
 const flush = () => { clearTimeout(timer); try { fs.writeFileSync(file(), JSON.stringify(data)); } catch {} };
 const save = () => { clearTimeout(timer); timer = setTimeout(flush, 1000); };
-const load = () => { try { Object.assign(data, JSON.parse(fs.readFileSync(file(), 'utf8'))); } catch {} };
+const load = () => { try { const saved = JSON.parse(fs.readFileSync(file(), 'utf8')); Object.assign(data, saved, { settings: { ...data.settings, ...saved.settings } }); } catch {} };
 
 function visit(url, title) {
   if (!/^https?:/i.test(url)) return;
