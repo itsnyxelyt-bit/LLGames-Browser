@@ -37,3 +37,16 @@ if (page.endsWith('/settings.html')) {
     clear: (what) => ipcRenderer.invoke('cfg:clear', what),
   });
 }
+
+if (page.endsWith('/bookmarks.html')) {
+  contextBridge.exposeInMainWorld('bookmarksAPI', {
+    get: () => ipcRenderer.invoke('bm:get'),
+    set: (list) => ipcRenderer.invoke('bm:set', list),
+  });
+}
+if (page.endsWith('/settings.html')) {
+  contextBridge.exposeInMainWorld('focusAPI', {
+    get: () => ipcRenderer.invoke('focus:get'),
+    set: (text) => ipcRenderer.invoke('focus:set', text),
+  });
+}

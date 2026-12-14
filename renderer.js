@@ -44,7 +44,15 @@ function render() {
     const close = document.createElement('button');
     close.className = 'close'; close.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
     close.onclick = (e) => { e.stopPropagation(); browserAPI.closeTab(t.id); };
-    el.append(title, close);
+    el.append(title);
+    if (t.audible || t.muted) {
+      const sound = document.createElement('button');
+      sound.className = 'sound';
+      sound.textContent = t.muted ? '🔇' : '🔊';
+      sound.onclick = (e) => { e.stopPropagation(); browserAPI.mute(t.id); };
+      el.append(sound);
+    }
+    el.append(close);
     tabsEl.append(el);
   }
   seen = new Set(state.tabs.map((t) => t.id));
@@ -56,7 +64,7 @@ function render() {
     $('reload').classList.toggle('loading', !!a.loading);
     if (document.activeElement !== address) {
       const u = a.url.split(/[?#]/)[0];
-      address.value = (a.url === 'about:blank' || /newtab\.html$/i.test(u)) ? '' : /offline\.html$/i.test(u) ? new URL(a.url).searchParams.get('u') : /downloads\.html$/i.test(u) ? 'llgames://downloads' : /settings\.html$/i.test(u) ? 'llgames://settings' : a.url;
+      address.value = (a.url === 'about:blank' || /newtab\.html$/i.test(u)) ? '' : /offline\.html$/i.test(u) ? new URL(a.url).searchParams.get('u') : /downloads\.html$/i.test(u) ? 'llgames://downloads' : /settings\.html$/i.test(u) ? 'llgames://settings' : /bookmarks\.html$/i.test(u) ? 'llgames://bookmarks' : /focus\.html$/i.test(u) ? 'llgames://focus' : a.url;
     }
   }
 }

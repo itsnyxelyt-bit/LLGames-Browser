@@ -14,6 +14,9 @@ const store = require('./features');
 const updates = require('./updater');
 const privacy = require('./privacy');
 const extras = require('./extras');
+const tools = require('./tools');
+const BOOKMARKS_FILE = path.join(__dirname, 'bookmarks.html');
+const FOCUS_FILE = path.join(__dirname, 'focus.html');
 const OFFLINE_FILE = path.join(__dirname, 'offline.html');
 const SIDE_W = 44;
 let splitId = null;
@@ -57,13 +60,15 @@ function sendState() {
   win.webContents.send('state', {
     activeId,
     tabs: tabs.map((t) => {
-      if (!t.view) return { group: t.group, pinned: t.pinned, private: t.private, id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon };
+      if (!t.view) return { muted: t.muted, group: t.group, pinned: t.pinned, private: t.private, id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon };
       const wc = t.view.webContents;
       return {
         id: t.id,
         private: t.private,
         pinned: t.pinned,
         group: t.group,
+        muted: t.muted,
+        audible: wc.isCurrentlyAudible(),
         title: t.title || wc.getTitle() || 'New Tab',
         url: wc.getURL(),
         favicon: t.favicon || '',
@@ -127,6 +132,12 @@ function wake(tab) {
   // no internet (or DNS failure): show the offline game
   wc.on('did-fail-load', (_e, code, _d, url, isMain) => {
     if (isMain && (code === -106 || (code === -105 && !require('electron').net.isOnline())) && /^https?:/i.test(url)) wc.loadFile(OFFLINE_FILE, { query: { u: url } });
+  });
+  if (tab.muted) wc.setAudioMuted(true);
+  wc.on('audio-state-changed', () => sendState());
+  wc.on('dom-ready', () => tools.darken(wc));
+  wc.on('did-fail-load', (_e, code, _d, url, isMain) => {
+    if (isMain && code === -20 && /^https?:/i.test(url) && store.inFocusList(new URL(url).hostname)) wc.loadFile(FOCUS_FILE);
   });
   wc.on('page-favicon-updated', (_e, favicons) => { tab.favicon = tab.private ? '' : favicons[0] || ''; sendState(); });
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'did-fail-load']) {
@@ -356,6 +367,39 @@ ipcMain.on('side-open', (_e, i) => {
   if (t) switchTab(t.id); else createTab(url);
 });
 
+function openBookmarks() {
+  const t = tabs.find((t) => isPage(urlOf(t), BOOKMARKS_FILE));
+  if (t) switchTab(t.id); else createTab(pathToFileURL(BOOKMARKS_FILE).href);
+}
+function bookmarkMenu(link) {
+  const folders = new Map();
+  const loose = [];
+  for (const b of store.data.bookmarks) {
+    if (!b.folder) loose.push(link(b));
+    else folders.set(b.folder, [...(folders.get(b.folder) || []), link(b)]);
+  }
+  return [{ label: 'Manage bookmarks…', click: openBookmarks }, { type: 'separator' }, ...[...folders].map(([label, submenu]) => ({ label, submenu })), ...loose];
+}
+function toggleDark() {
+  store.data.darkSites = !store.data.darkSites;
+  store.save();
+  for (const t of tabs) t.view?.webContents.reload();
+}
+function focusStart(minutes) {
+  tools.startFocus(win, minutes);
+  for (const t of tabs) {
+    const url = urlOf(t);
+    if (t.view && /^https?:/i.test(url) && store.inFocusList(new URL(url).hostname)) t.view.webContents.reload();
+  }
+}
+ipcMain.on('mute', (_e, id) => {
+  const t = getTab(id);
+  if (!t) return;
+  t.muted = !t.muted;
+  t.view?.webContents.setAudioMuted(t.muted);
+  sendState();
+});
+
 function showMainMenu() {
   const link = (x) => ({ label: (x.title || x.url).slice(0, 50), click: () => createTab(x.url) });
   const list = (a) => (a.length ? a.slice(0, 20).map(link) : [{ label: '(empty)', enabled: false }]);
@@ -363,7 +407,7 @@ function showMainMenu() {
   Menu.buildFromTemplate([
     { label: 'New incognito tab    Ctrl+Shift+N', click: newPrivateTab },
     { type: 'separator' },
-    { label: 'Bookmarks', submenu: list(store.data.bookmarks) },
+    { label: 'Bookmarks', submenu: bookmarkMenu(link) },
     { label: 'History', submenu: [...list(store.data.history), { type: 'separator' }, { label: 'Clear history', click: () => { store.data.history = []; store.save(); } }] },
     { label: 'LLGames', submenu: [link({ title: 'LLGames', url: 'https://llgames.ir' }), link({ title: 'LLG Meet', url: 'https://meet.llgames.ir' })] },
     { label: 'Theme color', submenu: Object.entries(colors).map(([label, c]) => ({ label, type: 'radio', checked: store.data.theme === c, click: () => setTheme(c) })) },
@@ -374,6 +418,9 @@ function showMainMenu() {
     { label: 'Screenshot (visible area)', click: () => savePage('png') },
     { label: 'Save page as PDF', click: () => savePage('pdf') },
     { label: 'Settings', click: openSettings },
+    { label: 'Dark websites', type: 'checkbox', checked: !!store.data.darkSites, click: toggleDark },
+    { label: 'QR code for this page', click: () => tools.showQR(win, active()?.getURL() || '') },
+    { label: 'Focus mode', submenu: [...[15, 25, 50].map((m) => ({ label: `${m} minutes`, click: () => focusStart(m) })), { label: 'Stop', click: tools.stopFocus }, { label: 'Choose blocked sites…', click: openSettings }] },
     { type: 'separator' },
     { label: 'Picture in picture    Alt+P', click: () => extras.pip(active()) },
     { label: 'Reader mode    F9', click: () => extras.reader(active()) },
@@ -543,6 +590,7 @@ function showContextMenu(wc, p) {
     const q = p.selectionText.trim();
     items.push(
       { role: 'copy' },
+      { label: 'Translate to Persian', click: () => open(tools.translateURL(q)) },
       { label: `Search for "${q.length > 30 ? q.slice(0, 30) + '…' : q}"`, click: () => open(searchURL(q)) },
     );
     sep();
@@ -604,6 +652,14 @@ app.whenReady().then(() => {
   privacy.guard(ses, () => win, false);
   privacy.guard(incognito, () => win, true);
   privacy.settingsIPC((e) => isPage(e.sender.getURL(), SETTINGS_FILE), () => {});
+  tools.bookmarksIPC((e) => isPage(e.sender.getURL(), BOOKMARKS_FILE));
+  const fromSettings = (e) => isPage(e.sender.getURL(), SETTINGS_FILE);
+  ipcMain.handle('focus:get', (e) => (fromSettings(e) ? (store.data.focusSites || []).join('\n') : ''));
+  ipcMain.handle('focus:set', (e, text) => {
+    if (!fromSettings(e)) return;
+    store.data.focusSites = String(text).split(/\s+/).map((s) => s.toLowerCase().replace(/^https?:\/\/|^www\.|\/.*$/g, '').replace(/^www\./, '')).filter(Boolean);
+    store.save();
+  });
   store.blockAds(ses);
   store.blockAds(incognito);
   createWindow();

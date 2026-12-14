@@ -29,10 +29,13 @@ function suggest(text) {
 
 const ADS = ['doubleclick.net', 'googlesyndication.com', 'googleadservices.com', 'adservice.google.com',
   'adnxs.com', 'taboola.com', 'outbrain.com', 'criteo.com', 'popads.net', 'propellerads.com', 'amazon-adsystem.com'];
+const focus = { until: 0 };
+const inFocusList = (host) => Date.now() < focus.until && (data.focusSites || []).some((s) => host === s || host.endsWith('.' + s));
 function blockAds(ses) {
   ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
     const host = new URL(d.url).hostname;
+    if (d.resourceType === 'mainFrame' && inFocusList(host)) return cb({ cancel: true });
     cb({ cancel: data.settings.adblock && d.resourceType !== 'mainFrame' && ADS.some((a) => host === a || host.endsWith('.' + a)) });
   });
 }
-module.exports = { ENGINES, data, save, flush, load, visit, suggest, blockAds };
+module.exports = { focus, inFocusList, ENGINES, data, save, flush, load, visit, suggest, blockAds };

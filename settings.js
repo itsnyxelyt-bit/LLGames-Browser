@@ -16,3 +16,6 @@ $('clear').onclick = async () => {
   await api.clear(what);
   $('msg').textContent = 'Done';
 };
+
+window.focusAPI.get().then((t) => { $('sites').value = t; });
+$('sites').onchange = () => window.focusAPI.set($('sites').value);

@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('browserAPI', {
   groupToggle: (gid) => ipcRenderer.send('group-toggle', gid),
   groupName: (gid, name) => ipcRenderer.send('group-name', gid, name),
   onGroupRename: (cb) => ipcRenderer.on('group-rename', (_e, gid, name) => cb(gid, name)),
+  mute: (id) => ipcRenderer.send('mute', id),
   onState: (cb) => ipcRenderer.on('state', (_e, s) => cb(s)),
   onFocusAddress: (cb) => ipcRenderer.on('focus-address', () => cb()),
 });

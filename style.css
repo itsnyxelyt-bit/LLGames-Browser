@@ -59,3 +59,5 @@ button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke
 #tabResults button { max-width: 180px; height: 30px; margin-right: 6px; border: 0; border-radius: 8px; background: #33353f; color: #e6e6ea; cursor: pointer; vertical-align: middle; }
 
 .chip { -webkit-app-region: no-drag; align-self: center; flex: 0 0 auto; margin: 0 2px; padding: 2px 8px; border: 0; border-radius: 6px; color: #111; font-size: 12px; cursor: pointer; }
+
+.tab .sound { border: 0; background: transparent; cursor: pointer; font-size: 12px; padding: 0 2px; }
